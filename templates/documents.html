@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Документы — Kemel</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        .doc-page{display:grid;grid-template-columns:420px 1fr;gap:28px;width:min(1480px,100%);margin:0 auto;padding:0 clamp(16px,4vw,40px) 60px;min-height:calc(100vh - 120px)}
+        @media(max-width:960px){.doc-page{grid-template-columns:1fr}}
+
+        /* ─── List panel ─── */
+        .doc-list-panel{max-height:calc(100vh - 140px);overflow-y:auto}
+        .tab-row{display:flex;gap:4px;margin:14px 0 10px;border-bottom:2px solid rgba(15,23,42,.06);padding-bottom:0}
+        .tab-btn{padding:8px 18px;border:none;background:none;font-weight:700;font-size:.88rem;cursor:pointer;color:var(--text-muted);border-bottom:3px solid transparent;transition:.2s;margin-bottom:-2px}
+        .tab-btn:hover{color:var(--text-primary)}
+        .tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+        .doc-filters{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+        .df-btn{padding:5px 14px;border-radius:999px;border:1px solid rgba(15,23,42,.1);background:transparent;font-weight:600;font-size:.78rem;cursor:pointer;color:var(--text-muted);transition:.2s}
+        .df-btn:hover,.df-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+        .doc-item{display:block;text-decoration:none;color:inherit;padding:14px 16px;border-radius:16px;border:1px solid rgba(15,23,42,.06);background:rgba(255,255,255,.55);margin-bottom:10px;transition:border-color .2s,transform .15s}
+        .doc-item:hover{border-color:var(--accent);transform:translateX(3px)}
+        .di-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px}
+        .di-type{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);padding:3px 8px;border-radius:6px;background:rgba(15,23,42,.05)}
+        .di-badges{display:flex;gap:6px;flex-wrap:wrap}
+        .di-badge{padding:3px 10px;border-radius:999px;font-size:.7rem;font-weight:700}
+        .di-badge.draft{background:rgba(15,23,42,.08);color:var(--text-primary)}
+        .di-badge.sent{background:rgba(27,127,209,.15);color:#1b7fd1}
+        .di-badge.completed{background:rgba(255,138,76,.15);color:#d46225}
+        .di-badge.approved{background:rgba(13,160,114,.16);color:var(--accent-strong)}
+        .di-badge.rejected{background:rgba(220,50,50,.12);color:#c0392b}
+        .di-badge.archived{background:rgba(15,23,42,.06);color:var(--text-muted)}
+        .di-badge.task{background:rgba(111,123,247,.1);color:#4a52b8}
+        .di-badge.informational{background:rgba(13,160,114,.08);color:var(--accent)}
+        .di-badge.overdue{background:rgba(220,50,50,.14);color:#c0392b}
+        .doc-item h4{margin:0 0 4px;font-size:.93rem}
+        .doc-item small{color:var(--text-muted);font-size:.82rem}
+        .doc-item .di-sub{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:4px}
+        .doc-item .di-deadline{font-size:.78rem;font-weight:600;color:#d46225}
+        .doc-item .di-file{font-size:.78rem;color:var(--accent);font-weight:600}
+
+        /* ─── Right column ─── */
+        .editor-col{display:flex;flex-direction:column;gap:24px}
+        .ai-form{display:flex;flex-direction:column;gap:14px}
+        .form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+        @media(max-width:600px){.form-row{grid-template-columns:1fr}}
+        .ai-form label{display:block;margin-bottom:6px;font-weight:600;font-size:.88rem;color:var(--text-muted)}
+        .ai-form input,.ai-form select,.ai-form textarea{width:100%;padding:11px 14px;border-radius:14px;border:1px solid rgba(15,23,42,.12);font-size:.93rem;font-family:inherit;box-sizing:border-box}
+        .ai-form input:focus,.ai-form select:focus,.ai-form textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(13,160,114,.12)}
+        .ai-loader{display:flex;align-items:center;gap:12px;padding:16px;color:var(--text-muted)}
+        .spinner{width:22px;height:22px;border:3px solid rgba(15,23,42,.1);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+        @keyframes spin{to{transform:rotate(360deg)}}
+        .preview-area{width:100%;min-height:180px;padding:14px;border-radius:14px;border:1px solid rgba(15,23,42,.12);font-family:inherit;font-size:.93rem;resize:vertical}
+        .act-btn{padding:8px 18px;border-radius:14px;font-weight:600;font-size:.85rem;border:none;cursor:pointer;transition:.2s}
+        .act-btn.green{background:var(--accent);color:#fff}.act-btn.green:hover{background:var(--accent-strong)}
+        .act-btn.blue{background:rgba(111,123,247,.15);color:#4a52b8}.act-btn.blue:hover{background:rgba(111,123,247,.25)}
+        .act-btn.ghost{background:rgba(15,23,42,.06);color:var(--text-primary)}.act-btn.ghost:hover{background:rgba(15,23,42,.12)}
+        .file-upload-label{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:14px;border:2px dashed rgba(15,23,42,.15);cursor:pointer;font-weight:600;font-size:.88rem;color:var(--text-muted);transition:.2s}
+        .file-upload-label:hover{border-color:var(--accent);color:var(--accent)}
+        .file-upload-label input[type=file]{display:none}
+        .file-chosen{font-size:.82rem;margin-top:4px;color:var(--accent);font-weight:600}
+        .hidden{display:none!important}
+
+        /* contracts */
+        .contract-mini{display:block;text-decoration:none;color:inherit;padding:12px;border-radius:14px;border:1px solid rgba(15,23,42,.06);margin-bottom:8px;background:rgba(255,255,255,.5)}
+        .contract-mini:hover{border-color:var(--accent)}
+        .contract-mini strong{display:block}.contract-mini small{color:var(--text-muted)}
+    </style>
+</head>
+<body class="dashboard-page">
+
+<!-- ─── NAVBAR ─── -->
+<nav class="navbar">
+    <div class="nav-cluster">
+        <div class="logo">
+            <img src="{{ url_for('static', filename='img/equzhat_logo.png') }}" alt="Kemel" class="logo-image-small" width="32" height="32">
+            <span>Kemel</span>
+        </div>
+        <div class="nav-actions">
+            <a href="/dashboard" class="nav-pill" style="text-decoration:none">🏠 Дашборд</a>
+            <span class="nav-pill" style="opacity:.7;cursor:default">📄 Документы</span>
+        </div>
+    </div>
+    <div class="profile-area">
+        <div class="profile-icon" id="profileIcon">
+            <img src="{{ url_for('static', filename=user_avatar) }}" alt="" width="44" height="44">
+        </div>
+        <div class="profile-dropdown" id="profileDropdown">
+            <div class="profile-chip">
+                <img src="{{ url_for('static', filename=user_avatar) }}" alt="" width="48" height="48">
+                <div><strong>{{ username }}</strong><br><small>{{ user_email }}</small></div>
+            </div>
+            <form action="/logout" method="POST" style="margin-top:8px">
+                <button type="submit" class="logout-button" style="width:100%">Выйти</button>
+            </form>
+        </div>
+    </div>
+</nav>
+
+<!-- ─── FLASH ─── -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+<div style="position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:1600;display:flex;flex-direction:column;gap:8px;align-items:center;">
+    {% for cat, msg in messages %}
+    <div style="padding:10px 24px;border-radius:999px;font-weight:600;font-size:.92rem;box-shadow:0 8px 24px rgba(0,0,0,.15);cursor:pointer;
+        {% if cat=='success' %}background:#d4edda;color:#155724{% elif cat=='error' %}background:#f8d7da;color:#721c24{% else %}background:var(--accent);color:#fff{% endif %}"
+        onclick="this.remove()">{{ msg }}</div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+<!-- ─── MAIN ─── -->
+<main class="doc-page">
+
+    <!-- ════════ LEFT: Document list ════════ -->
+    <section class="glass-panel doc-list-panel">
+        <div class="stack-header">
+            <div><p class="eyebrow">{{ company.name }}</p><h2 style="margin:4px 0 0;text-align:left;">Документы</h2></div>
+            <span class="stack-count">{{ documents|length }}</span>
+        </div>
+
+        <!-- Tabs: Active / Archive -->
+        <div class="tab-row">
+            <button class="tab-btn active" data-tab="active">Активные ({{ documents|length }})</button>
+            <button class="tab-btn" data-tab="archive">Архив ({{ archived|length }})</button>
+        </div>
+
+        <!-- Status filters -->
+        <div class="doc-filters" id="statusFilters">
+            <button class="df-btn active" data-f="all">Все</button>
+            <button class="df-btn" data-f="draft">Черновик</button>
+            <button class="df-btn" data-f="sent">Отправлен</button>
+            <button class="df-btn" data-f="completed">Выполнен</button>
+            <button class="df-btn" data-f="rejected">Отклонён</button>
+        </div>
+
+        <!-- Active docs -->
+        <div id="activeTab">
+            {% for doc in documents %}
+            <a href="/document/{{ doc.id }}" class="doc-item" data-status="{{ doc.status }}">
+                <div class="di-head">
+                    <span class="di-type">{{ doc.doc_type }}</span>
+                    <div class="di-badges">
+                        <span class="di-badge {{ doc.priority }}">{{ priority_labels.get(doc.priority, doc.priority) }}</span>
+                        <span class="di-badge {{ doc.status }}">{{ status_labels.get(doc.status, doc.status) }}</span>
+                        {% if doc.deadline and doc.deadline < now and doc.status not in ('archived','approved') %}
+                        <span class="di-badge overdue">Просрочено</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <h4>{{ doc.title }}</h4>
+                <div class="di-sub">
+                    <small>{{ doc.creator.username }}{% if doc.assignee %} → {{ doc.assignee.username }}{% endif %} · {{ doc.created_at.strftime('%d.%m.%Y %H:%M') }}</small>
+                    {% if doc.deadline %}
+                    <span class="di-deadline">⏰ {{ doc.deadline.strftime('%d.%m.%Y %H:%M') }}</span>
+                    {% endif %}
+                    {% if doc.file_path %}
+                    <span class="di-file">📎 {{ doc.file_name or 'файл' }}</span>
+                    {% endif %}
+                </div>
+            </a>
+            {% endfor %}
+            {% if not documents %}
+            <p style="padding:20px;color:var(--text-muted);font-style:italic;">Нет активных документов.</p>
+            {% endif %}
+        </div>
+
+        <!-- Archived docs -->
+        <div id="archiveTab" class="hidden">
+            {% for doc in archived %}
+            <a href="/document/{{ doc.id }}" class="doc-item" data-status="archived" style="opacity:.7">
+                <div class="di-head">
+                    <span class="di-type">{{ doc.doc_type }}</span>
+                    <div class="di-badges">
+                        <span class="di-badge archived">Архив</span>
+                        <span class="di-badge {{ doc.priority }}">{{ priority_labels.get(doc.priority, doc.priority) }}</span>
+                    </div>
+                </div>
+                <h4>{{ doc.title }}</h4>
+                <small>{{ doc.creator.username }}{% if doc.assignee %} → {{ doc.assignee.username }}{% endif %} · {{ doc.created_at.strftime('%d.%m.%Y') }}</small>
+            </a>
+            {% endfor %}
+            {% if not archived %}
+            <p style="padding:20px;color:var(--text-muted);font-style:italic;">Архив пуст.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- ════════ RIGHT: Create + Contracts ════════ -->
+    <section class="editor-col">
+
+        <!-- ─── CREATE DOCUMENT ─── -->
+        <div class="glass-panel">
+            <h2 style="margin-top:0;text-align:left;">📄 Новый документ</h2>
+            <p style="color:var(--text-muted);margin-bottom:16px;font-size:.9rem;">
+                Создайте документ, прикрепите файл (.docx, .pdf и т.д.) и отправьте исполнителю.
+                Или сгенерируйте текст с помощью ИИ — он автоматически станет .docx файлом.
+            </p>
+
+            <form action="/document/create" method="POST" enctype="multipart/form-data" class="ai-form" id="createForm">
+                <div class="form-group">
+                    <label>Название документа *</label>
+                    <input type="text" name="title" id="docTitle" placeholder="Акт выполненных работ №12" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Описание / Инструкция</label>
+                    <textarea name="description" rows="3" placeholder="Опишите задание или детали документа..."></textarea>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Тип документа</label>
+                        <select name="doc_type" id="aiType">
+                            <option value="general">Общий</option>
+                            <option value="договор">Договор</option>
+                            <option value="акт">Акт</option>
+                            <option value="приказ">Приказ</option>
+                            <option value="отчёт">Отчёт</option>
+                            <option value="счёт-фактура">Счёт-фактура</option>
+                            <option value="служебная записка">Служебная записка</option>
+                            <option value="протокол">Протокол</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Приоритет</label>
+                        <select name="priority" id="prioritySel" onchange="toggleDeadline()">
+                            <option value="task">📋 Задание (нужно выполнить)</option>
+                            <option value="informational">ℹ️ Информационный (без выполнения)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Назначить исполнителя</label>
+                        <select name="assigned_to" id="aiAssign">
+                            <option value="">— Не назначать —</option>
+                            {% for m in members %}
+                            {% if m.user.id != user.id %}
+                            <option value="{{ m.user.id }}">{{ m.user.username }} ({{ m.role }})</option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group" id="deadlineGroup">
+                        <label>Дедлайн</label>
+                        <input type="datetime-local" name="deadline">
+                    </div>
+                </div>
+
+                <!-- File attachment -->
+                <div class="form-group">
+                    <label>📎 Прикрепить файл</label>
+                    <label class="file-upload-label" id="fileLabel">
+                        📁 Выбрать файл (.docx, .pdf, .xlsx…)
+                        <input type="file" name="attachment" id="fileInput" accept=".doc,.docx,.pdf,.xls,.xlsx,.ppt,.pptx,.txt,.png,.jpg,.jpeg">
+                    </label>
+                    <div class="file-chosen hidden" id="fileChosen"></div>
+                </div>
+
+                <!-- AI-generated content (hidden field, populated by JS) -->
+                <input type="hidden" name="content" id="contentField" value="">
+
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <button type="submit" class="act-btn green" style="padding:12px 28px;">💾 Сохранить</button>
+                    <button type="button" class="act-btn blue" style="padding:12px 28px;" onclick="showAI()">🤖 Генерировать с ИИ</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- ─── AI GENERATION PANEL ─── -->
+        <div class="glass-panel hidden" id="aiPanel">
+            <h2 style="margin-top:0;text-align:left;">🤖 ИИ Генерация документа</h2>
+            <div class="ai-form">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>От кого</label>
+                        <input type="text" id="aiFrom" placeholder="ИП Нурасыл">
+                    </div>
+                    <div class="form-group">
+                        <label>Кому</label>
+                        <input type="text" id="aiTo" placeholder="ТОО АгроПрогресс">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Контекст / Условия</label>
+                    <textarea id="aiContext" rows="3" placeholder="Доставка цемента 500 тонн, Алматы–Астана, 2026 год…"></textarea>
+                </div>
+                <button class="act-btn blue" id="generateBtn" onclick="generateAI()" style="align-self:flex-start;padding:12px 28px;">🤖 Генерировать</button>
+                <div id="aiLoader" class="ai-loader hidden">
+                    <div class="spinner"></div>
+                    <span>Kemel AI генерирует документ…</span>
+                </div>
+                <div id="previewSection" class="hidden" style="margin-top:12px;">
+                    <label style="font-weight:700;margin-bottom:6px;display:block;">📝 Предпросмотр (можно редактировать)</label>
+                    <textarea id="aiPreview" class="preview-area" rows="10"></textarea>
+                    <div style="display:flex;gap:10px;margin-top:12px;">
+                        <button class="act-btn green" onclick="applyAI()">✅ Применить к документу</button>
+                        <button class="act-btn ghost" onclick="cancelAI()">Отмена</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ─── CONTRACTS ─── -->
+        <div class="glass-panel">
+            <h2 style="margin-top:0;text-align:left;">📋 Контракты</h2>
+            {% if can_admin %}
+            <form action="/contract/create" method="POST" class="ai-form" style="margin-bottom:20px;">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Название</label>
+                        <input type="text" name="title" placeholder="Контракт на поставку" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Вторая сторона</label>
+                        <select name="party_b_id" required>
+                            <option value="">— Выберите —</option>
+                            {% for m in members %}
+                            {% if m.user.id != user.id %}
+                            <option value="{{ m.user.id }}">{{ m.user.username }}</option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Содержание</label>
+                    <textarea name="content" rows="3" placeholder="Условия контракта…"></textarea>
+                </div>
+                <button type="submit" class="act-btn green" style="align-self:flex-start;">Создать контракт</button>
+            </form>
+            {% endif %}
+            {% for c in contracts %}
+            <a href="/contract/{{ c.qr_token }}" class="contract-mini">
+                <strong>{{ c.title }}</strong>
+                <small>{{ c.status }} · {{ c.party_a.username }} ↔ {{ c.party_b.username if c.party_b else '—' }} · {{ c.created_at.strftime('%d.%m.%Y') }}</small>
+            </a>
+            {% endfor %}
+            {% if not contracts %}
+            <p style="color:var(--text-muted);font-style:italic;">Нет контрактов.</p>
+            {% endif %}
+        </div>
+    </section>
+</main>
+
+<div class="toast" id="toast">OK</div>
+
+<script>
+/* ─── Profile ─── */
+const pI=document.getElementById('profileIcon'),pD=document.getElementById('profileDropdown');
+if(pI){pI.onclick=e=>{e.stopPropagation();pD.classList.toggle('show')};window.onclick=e=>{if(!pD.contains(e.target)&&!pI.contains(e.target))pD.classList.remove('show')}}
+
+/* ─── Toast ─── */
+function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3000)}
+
+/* ─── Tabs ─── */
+document.querySelectorAll('.tab-btn').forEach(b=>{
+    b.onclick=()=>{
+        document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));
+        b.classList.add('active');
+        const tab=b.dataset.tab;
+        document.getElementById('activeTab').classList.toggle('hidden',tab!=='active');
+        document.getElementById('archiveTab').classList.toggle('hidden',tab!=='archive');
+        document.getElementById('statusFilters').style.display=tab==='active'?'flex':'none';
+    }
+});
+
+/* ─── Status filters ─── */
+document.querySelectorAll('.df-btn').forEach(b=>{
+    b.onclick=()=>{
+        document.querySelectorAll('.df-btn').forEach(x=>x.classList.remove('active'));
+        b.classList.add('active');
+        const f=b.dataset.f;
+        document.querySelectorAll('#activeTab .doc-item').forEach(i=>{
+            i.style.display=(f==='all'||i.dataset.status===f)?'':'none';
+        });
+    }
+});
+
+/* ─── Toggle deadline ─── */
+function toggleDeadline(){
+    const p=document.getElementById('prioritySel').value;
+    document.getElementById('deadlineGroup').style.display=p==='task'?'':'none';
+}
+
+/* ─── File input feedback ─── */
+document.getElementById('fileInput').addEventListener('change',function(){
+    const c=document.getElementById('fileChosen');
+    if(this.files.length){
+        c.textContent='📎 '+this.files[0].name;
+        c.classList.remove('hidden');
+    }else{c.classList.add('hidden')}
+});
+
+/* ─── AI Panel ─── */
+function showAI(){document.getElementById('aiPanel').classList.remove('hidden');document.getElementById('aiPanel').scrollIntoView({behavior:'smooth'})}
+function cancelAI(){document.getElementById('aiPanel').classList.add('hidden');document.getElementById('previewSection').classList.add('hidden')}
+
+async function generateAI(){
+    const from_name=document.getElementById('aiFrom').value;
+    const to_name=document.getElementById('aiTo').value;
+    const doc_type=document.getElementById('aiType').value;
+    const context=document.getElementById('aiContext').value;
+    if(!from_name||!to_name){showToast('Заполните «От кого» и «Кому»');return}
+    document.getElementById('generateBtn').disabled=true;
+    document.getElementById('aiLoader').classList.remove('hidden');
+    try{
+        const res=await fetch('/api/ai/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from_name,to_name,doc_type,context})});
+        const data=await res.json();
+        if(data.success){
+            document.getElementById('aiPreview').value=data.text;
+            document.getElementById('previewSection').classList.remove('hidden');
+            if(!document.getElementById('docTitle').value){
+                document.getElementById('docTitle').value=doc_type+' — '+from_name+' / '+to_name;
+            }
+            showToast('Документ сгенерирован!');
+        }else{showToast('Ошибка: '+data.error)}
+    }catch(e){showToast('Ошибка: '+e.message)}
+    document.getElementById('generateBtn').disabled=false;
+    document.getElementById('aiLoader').classList.add('hidden');
+}
+
+function applyAI(){
+    const text=document.getElementById('aiPreview').value;
+    document.getElementById('contentField').value=text;
+    document.getElementById('aiPanel').classList.add('hidden');
+    showToast('ИИ текст применён. Нажмите «Сохранить».');
+}
+
+/* Auto-hide flash */
+document.querySelectorAll('[onclick="this.remove()"]').forEach(el=>{setTimeout(()=>{el.style.opacity='0';setTimeout(()=>el.remove(),400)},4000)});
+
+/* Auto-inject CSRF token into all POST forms */
+document.querySelectorAll('form[method="POST"],form[method="post"]').forEach(f=>{
+    if(!f.querySelector('input[name="_csrf_token"]')){
+        const inp=document.createElement('input');
+        inp.type='hidden';inp.name='_csrf_token';inp.value='{{ csrf_token() }}';
+        f.prepend(inp);
+    }
+});
+</script>
+</body>
+</html>

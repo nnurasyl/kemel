@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Регистрация — Kemel</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="auth-page">
+    <div class="navbar">
+        <div class="logo">
+            <img src="{{ url_for('static', filename='img/equzhat_logo.png') }}" alt="Kemel" class="logo-image-small">
+            <span>Kemel</span>
+        </div>
+    </div>
+
+    <main class="auth-shell">
+        <section class="auth-intro">
+            <p class="eyebrow">Создайте профиль</p>
+            <h1>Подключите компанию к Kemel за пару минут</h1>
+            <p class="auth-description">Создайте аккаунт и получите доступ к ИИ-документообороту, аудиту операций и подписанию контрактов.</p>
+            <ul class="auth-benefits">
+                <li>Персональные роли и права</li>
+                <li>Гибкие уведомления и метки</li>
+                <li>Единое облачное хранилище</li>
+            </ul>
+        </section>
+
+        <section class="auth-card">
+            <div class="auth-card-header">
+                <h2>Регистрация</h2>
+                <p>Заполните форму, чтобы создать рабочее пространство Kemel.</p>
+            </div>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <ul class="flashes">
+                        {% for category, message in messages %}
+                            <li class="{{ category }}">{{ message }}</li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            {% endwith %}
+
+            <form action="/register" method="POST" class="auth-form">
+                <div class="form-group">
+                    <label for="username">Имя пользователя</label>
+                    <div class="input-wrap">
+                        <span class="input-icon">ID</span>
+                        <input type="text" id="username" name="username" placeholder="Мария Петрова" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <div class="input-wrap">
+                        <span class="input-icon">@</span>
+                        <input type="email" id="email" name="email" placeholder="ops@equzhat.com" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="password">Пароль</label>
+                    <div class="input-wrap">
+                        <span class="input-icon">*</span>
+                        <input type="password" id="password" name="password" placeholder="Минимум 8 символов" required>
+                    </div>
+                </div>
+                <button type="submit" class="primary-btn">Зарегистрироваться</button>
+            </form>
+
+            <p class="auth-alt">Уже есть аккаунт? <a href="/login">Войти</a></p>
+        </section>
+    </main>
+</body>
+</html>

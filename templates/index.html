@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kemel — Контроль документооборота с ИИ</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="landing-page">
+
+    <!-- Навбар -->
+    <nav class="landing-nav">
+        <div class="landing-nav-inner">
+            <div class="landing-logo">
+                <img src="{{ url_for('static', filename='img/equzhat_logo.png') }}" alt="Kemel" class="landing-logo-img">
+                <span>Kemel</span>
+            </div>
+            <div class="landing-nav-links">
+                <a href="#features">Возможности</a>
+                <a href="#benefits">Преимущества</a>
+            </div>
+            <div class="landing-nav-actions">
+                <a href="/login" class="landing-btn landing-btn--ghost">Вход</a>
+                <a href="/register" class="landing-btn landing-btn--accent">Регистрация</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero -->
+    <header class="landing-hero">
+        <div class="landing-hero-bg"></div>
+        <div class="landing-hero-content">
+            <p class="landing-eyebrow">Kemel — прозрачность и контроль</p>
+            <h1>ИИ-контроль документооборота для вашей компании</h1>
+            <p class="landing-hero-sub">Kemel обрабатывает тысячи файлов за секунды, предотвращает внутреннюю коррупцию и&nbsp;работает как сверхточный помощник, которого нельзя подкупить.</p>
+            <div class="landing-hero-cta">
+                <a href="/register" class="landing-btn landing-btn--big">Начать бесплатно</a>
+                <a href="#features" class="landing-btn landing-btn--outline">Узнать больше</a>
+            </div>
+            <div class="landing-hero-stats">
+                <div class="stat-item"><strong>70%</strong><span>экономия времени</span></div>
+                <div class="stat-item"><strong>24/7</strong><span>ИИ-аудит</span></div>
+                <div class="stat-item"><strong>∞</strong><span>документов</span></div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Features -->
+    <section class="landing-features" id="features">
+        <div class="landing-section-header">
+            <p class="landing-eyebrow">Возможности</p>
+            <h2>Всё для вашей команды</h2>
+        </div>
+        <div class="landing-features-grid">
+            <div class="landing-fcard">
+                <div class="landing-fcard-icon">📄</div>
+                <h3>Мгновенное создание документов</h3>
+                <p>ИИ генерирует договоры, акты и отчёты за секунды. Экономия до 70% времени.</p>
+            </div>
+            <div class="landing-fcard">
+                <div class="landing-fcard-icon">📋</div>
+                <h3>Умный аудит операций</h3>
+                <p>Каждая закупка, каждый отчёт проверяется ИИ. Мгновенное обнаружение подозрительных паттернов.</p>
+            </div>
+            <div class="landing-fcard">
+                <div class="landing-fcard-icon">🛡️</div>
+                <h3>Борьба с коррупцией</h3>
+                <p>ИИ замечает паттерны между разными людьми и документами, сигнализируя о рисках до того, как они станут проблемой.</p>
+            </div>
+            <div class="landing-fcard">
+                <div class="landing-fcard-icon">✅</div>
+                <h3>QR-подписание контрактов</h3>
+                <p>Подписывайте договоры по QR-коду за секунды. Взаимные контракты связывают аккаунты напрямую.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Benefits -->
+    <section class="landing-benefits" id="benefits">
+        <div class="landing-section-header landing-section-header--light">
+            <p class="landing-eyebrow">Преимущества</p>
+            <h2>Почему Kemel?</h2>
+        </div>
+        <ul class="landing-benefits-list">
+            <li>Экономия времени и средств на документооборот</li>
+            <li>Снижение операционных расходов до 70%</li>
+            <li>Предотвращение коррупции и ошибок с помощью ИИ-аудита</li>
+            <li>Высокая скорость создания и обработки документов</li>
+            <li>Полная прозрачность и безопасность всех операций</li>
+        </ul>
+    </section>
+
+    <!-- CTA -->
+    <section class="landing-cta-section">
+        <h2>Готовы попробовать?</h2>
+        <p>Создайте аккаунт за 30 секунд и оцените мощь ИИ-документооборота.</p>
+        <a href="/register" class="landing-btn landing-btn--big">Создать аккаунт</a>
+    </section>
+
+    <!-- Footer -->
+    <footer class="landing-footer">
+        <p>&copy; 2026 Kemel. Все права защищены.</p>
+    </footer>
+
+</body>
+</html>

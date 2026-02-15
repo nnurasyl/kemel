@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ doc.title }} — Kemel</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        .detail-page{max-width:900px;margin:0 auto;padding:0 clamp(16px,4vw,40px) 60px}
+        .back-link{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--accent);font-weight:700;font-size:.9rem;margin-bottom:18px;transition:.2s}
+        .back-link:hover{transform:translateX(-3px)}
+
+        /* Header card */
+        .doc-header{padding:28px;margin-bottom:20px}
+        .doc-header h1{font-size:clamp(1.3rem,3vw,1.8rem);margin:8px 0 12px;text-align:left;color:var(--text-primary)}
+        .badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+        .badge{padding:4px 14px;border-radius:999px;font-size:.78rem;font-weight:700}
+        .badge.draft{background:rgba(15,23,42,.08);color:var(--text-primary)}
+        .badge.sent{background:rgba(27,127,209,.15);color:#1b7fd1}
+        .badge.completed{background:rgba(255,138,76,.15);color:#d46225}
+        .badge.approved{background:rgba(13,160,114,.16);color:var(--accent-strong)}
+        .badge.rejected{background:rgba(220,50,50,.12);color:#c0392b}
+        .badge.archived{background:rgba(15,23,42,.06);color:var(--text-muted)}
+        .badge.task{background:rgba(111,123,247,.1);color:#4a52b8}
+        .badge.informational{background:rgba(13,160,114,.08);color:var(--accent)}
+        .badge.overdue{background:rgba(220,50,50,.14);color:#c0392b;animation:pulse 2s infinite}
+        @keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+
+        .info-row{display:flex;gap:20px;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px solid rgba(15,23,42,.06)}
+        .info-chip{display:flex;flex-direction:column;gap:2px}
+        .info-chip .lbl{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);font-weight:700}
+        .info-chip .val{font-weight:600;font-size:.95rem}
+        .deadline-box{padding:12px 18px;border-radius:14px;background:rgba(255,138,76,.08);border:1px solid rgba(255,138,76,.15);text-align:center}
+        .deadline-box.overdue-box{background:rgba(220,50,50,.08);border-color:rgba(220,50,50,.15)}
+        .deadline-box .dl-label{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);font-weight:700;display:block}
+        .deadline-box .dl-date{font-weight:700;font-size:1.05rem;color:#d46225}
+        .deadline-box.overdue-box .dl-date{color:#c0392b}
+        .deadline-box .dl-warn{font-size:.78rem;color:#c0392b;font-weight:700;display:block;margin-top:4px}
+
+        /* Content blocks */
+        .content-block{white-space:pre-wrap;padding:16px;border-radius:14px;background:rgba(15,23,42,.025);border:1px solid rgba(15,23,42,.06);max-height:400px;overflow-y:auto;font-size:.92rem;line-height:1.7;margin:10px 0 0}
+
+        /* File card */
+        .file-card{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:14px;border:1px solid rgba(15,23,42,.08);background:rgba(255,255,255,.6);margin:10px 0}
+        .file-icon{font-size:1.5rem}
+        .file-name{flex:1;font-weight:600;font-size:.93rem;word-break:break-all}
+        .download-btn{padding:8px 18px;border-radius:999px;background:var(--accent);color:#fff;text-decoration:none;font-weight:700;font-size:.85rem;white-space:nowrap;transition:.2s}
+        .download-btn:hover{background:var(--accent-strong)}
+
+        /* AI review */
+        .ai-review-box{padding:16px;border-radius:14px;margin:10px 0 0}
+        .ai-review-box.ok{background:rgba(13,160,114,.06);border:1px solid rgba(13,160,114,.12)}
+        .ai-review-box.warn{background:rgba(220,50,50,.06);border:1px solid rgba(220,50,50,.12)}
+        .ai-review-box pre{white-space:pre-wrap;font-family:inherit;margin:10px 0 0;font-size:.9rem;line-height:1.6}
+        .flag-warning{padding:10px 16px;border-radius:12px;background:rgba(220,50,50,.1);color:#c0392b;font-weight:700;margin-bottom:12px}
+
+        /* Actions */
+        .action-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+        .action-row form{display:contents}
+        .act-btn{padding:10px 22px;border-radius:14px;font-weight:700;font-size:.88rem;border:none;cursor:pointer;transition:.2s}
+        .act-btn.green{background:var(--accent);color:#fff}.act-btn.green:hover{background:var(--accent-strong)}
+        .act-btn.blue{background:rgba(111,123,247,.15);color:#4a52b8}.act-btn.blue:hover{background:rgba(111,123,247,.25)}
+        .act-btn.red{background:rgba(220,50,50,.1);color:#c0392b}.act-btn.red:hover{background:rgba(220,50,50,.2)}
+        .act-btn.ghost{background:rgba(15,23,42,.06);color:var(--text-primary);text-decoration:none;display:inline-flex;align-items:center}.act-btn.ghost:hover{background:rgba(15,23,42,.12)}
+
+        /* Completion form */
+        .completion-form{margin-top:16px;padding:20px;border-radius:16px;background:rgba(255,255,255,.5);border:2px solid var(--accent)}
+        .completion-form h4{margin:0 0 12px;color:var(--accent)}
+        .completion-form textarea{width:100%;padding:12px;border-radius:14px;border:1px solid rgba(15,23,42,.12);font-family:inherit;font-size:.93rem;resize:vertical;box-sizing:border-box;margin-bottom:10px}
+        .completion-form textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(13,160,114,.12)}
+        .file-upload-label{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:14px;border:2px dashed rgba(15,23,42,.15);cursor:pointer;font-weight:600;font-size:.88rem;color:var(--text-muted);transition:.2s;margin-bottom:12px}
+        .file-upload-label:hover{border-color:var(--accent);color:var(--accent)}
+        .file-upload-label input[type=file]{display:none}
+        .file-chosen{font-size:.82rem;color:var(--accent);font-weight:600;margin-bottom:8px}
+
+        /* Reject form inline */
+        .reject-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+        .reject-inline input{flex:1;min-width:200px;padding:10px 14px;border-radius:14px;border:1px solid rgba(15,23,42,.12);font-family:inherit;font-size:.9rem}
+        .reject-inline input:focus{outline:none;border-color:var(--accent)}
+
+        /* AI loading */
+        .ai-loader{display:flex;align-items:center;gap:12px;padding:12px;color:var(--text-muted);margin-top:10px}
+        .spinner{width:20px;height:20px;border:3px solid rgba(15,23,42,.1);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+        @keyframes spin{to{transform:rotate(360deg)}}
+        .hidden{display:none!important}
+    </style>
+</head>
+<body class="dashboard-page">
+
+<!-- ─── NAVBAR ─── -->
+<nav class="navbar">
+    <div class="nav-cluster">
+        <div class="logo">
+            <img src="{{ url_for('static', filename='img/equzhat_logo.png') }}" alt="Kemel" class="logo-image-small" width="32" height="32">
+            <span>Kemel</span>
+        </div>
+        <div class="nav-actions">
+            <a href="/dashboard" class="nav-pill" style="text-decoration:none">🏠 Дашборд</a>
+            <a href="/documents" class="nav-pill" style="text-decoration:none">📄 Документы</a>
+        </div>
+    </div>
+    <div class="profile-area">
+        <div class="profile-icon" id="profileIcon">
+            <img src="{{ url_for('static', filename=user_avatar) }}" alt="" width="44" height="44">
+        </div>
+        <div class="profile-dropdown" id="profileDropdown">
+            <div class="profile-chip">
+                <img src="{{ url_for('static', filename=user_avatar) }}" alt="" width="48" height="48">
+                <div><strong>{{ username }}</strong><br><small>{{ user_email }}</small></div>
+            </div>
+            <form action="/logout" method="POST" style="margin-top:8px">
+                <button type="submit" class="logout-button" style="width:100%">Выйти</button>
+            </form>
+        </div>
+    </div>
+</nav>
+
+<!-- ─── FLASH ─── -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+<div style="position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:1600;display:flex;flex-direction:column;gap:8px;align-items:center;">
+    {% for cat, msg in messages %}
+    <div style="padding:10px 24px;border-radius:999px;font-weight:600;font-size:.92rem;box-shadow:0 8px 24px rgba(0,0,0,.15);cursor:pointer;
+        {% if cat=='success' %}background:#d4edda;color:#155724{% elif cat=='error' %}background:#f8d7da;color:#721c24{% else %}background:var(--accent);color:#fff{% endif %}"
+        onclick="this.remove()">{{ msg }}</div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+<!-- ─── MAIN ─── -->
+<main class="detail-page">
+    <a href="/documents" class="back-link">← Назад к документам</a>
+
+    <!-- ════════ HEADER ════════ -->
+    <div class="glass-panel doc-header">
+        <div class="badges">
+            <span class="badge {{ doc.status }}">{{ status_labels.get(doc.status, doc.status) }}</span>
+            <span class="badge {{ doc.priority }}">{{ priority_labels.get(doc.priority, doc.priority) }}</span>
+            <span class="badge" style="background:rgba(15,23,42,.05);color:var(--text-muted)">{{ doc.doc_type }}</span>
+            {% if overdue %}
+            <span class="badge overdue">⚠ Просрочено!</span>
+            {% endif %}
+        </div>
+
+        <h1>{{ doc.title }}</h1>
+
+        {% if doc.deadline %}
+        <div class="deadline-box {% if overdue %}overdue-box{% endif %}">
+            <span class="dl-label">Дедлайн</span>
+            <span class="dl-date">{{ doc.deadline.strftime('%d.%m.%Y %H:%M') }}</span>
+            {% if overdue %}
+            <span class="dl-warn">⚠ Дедлайн просрочен!</span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="info-row">
+            <div class="info-chip">
+                <span class="lbl">Отправитель</span>
+                <span class="val">{{ doc.creator.username }}</span>
+            </div>
+            {% if doc.assignee %}
+            <div class="info-chip">
+                <span class="lbl">Исполнитель</span>
+                <span class="val">{{ doc.assignee.username }}</span>
+            </div>
+            {% endif %}
+            <div class="info-chip">
+                <span class="lbl">Создан</span>
+                <span class="val">{{ doc.created_at.strftime('%d.%m.%Y %H:%M') }}</span>
+            </div>
+            {% if doc.updated_at and doc.updated_at != doc.created_at %}
+            <div class="info-chip">
+                <span class="lbl">Обновлён</span>
+                <span class="val">{{ doc.updated_at.strftime('%d.%m.%Y %H:%M') }}</span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- ════════ DESCRIPTION ════════ -->
+    {% if doc.description %}
+    <div class="glass-panel">
+        <h3 style="margin-top:0;text-align:left;">📋 Описание / Инструкция</h3>
+        <div class="content-block">{{ doc.description }}</div>
+    </div>
+    {% endif %}
+
+    <!-- ════════ AI CONTENT ════════ -->
+    {% if doc.content %}
+    <div class="glass-panel">
+        <h3 style="margin-top:0;text-align:left;">📝 Содержание документа</h3>
+        <div class="content-block">{{ doc.content }}</div>
+    </div>
+    {% endif %}
+
+    <!-- ════════ ATTACHED FILE ════════ -->
+    {% if doc.file_path %}
+    <div class="glass-panel">
+        <h3 style="margin-top:0;text-align:left;">📎 Прикреплённый файл</h3>
+        <div class="file-card">
+            <span class="file-icon">📄</span>
+            <span class="file-name">{{ doc.file_name or 'файл' }}</span>
+            <a href="/document/{{ doc.id }}/download" class="download-btn">📥 Скачать</a>
+        </div>
+        <p style="font-size:.82rem;color:var(--text-muted);margin:8px 0 0;">Скачайте файл, чтобы открыть в Word, Excel или другом приложении.</p>
+    </div>
+    {% endif %}
+
+    <!-- ════════ AI REVIEW ════════ -->
+    {% if doc.ai_review_note %}
+    <div class="glass-panel">
+        <h3 style="margin-top:0;text-align:left;">🤖 ИИ Аудит — Оценка: {{ doc.ai_score|round(1) }}%</h3>
+        {% if doc.ai_flagged %}
+        <div class="flag-warning">⚠ ИИ обнаружил подозрительные данные! Бухгалтерские цифры могут быть ложными. Требуется переработка документа.</div>
+        {% endif %}
+        <div class="ai-review-box {% if doc.ai_score >= 50 %}ok{% else %}warn{% endif %}">
+            <pre>{{ doc.ai_review_note }}</pre>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ════════ COMPLETION REPORT (worker's response) ════════ -->
+    {% if doc.completion_note %}
+    <div class="glass-panel">
+        <h3 style="margin-top:0;text-align:left;">✅ Отчёт исполнителя</h3>
+        <div class="content-block">{{ doc.completion_note }}</div>
+        {% if doc.response_file %}
+        <div class="file-card" style="margin-top:12px;">
+            <span class="file-icon">📎</span>
+            <span class="file-name">{{ doc.response_name or 'ответ' }}</span>
+            <a href="/document/{{ doc.id }}/download-response" class="download-btn">📥 Скачать</a>
+        </div>
+        {% endif %}
+        {% if doc.completed_at %}
+        <p style="font-size:.85rem;color:var(--text-muted);margin:8px 0 0;">Выполнено: {{ doc.completed_at.strftime('%d.%m.%Y %H:%M') }}</p>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- ════════ ACTIONS ════════ -->
+    <div class="glass-panel">
+        <h3 style="margin-top:0;text-align:left;">⚡ Действия</h3>
+
+        <!-- ── Send (creator can send draft) ── -->
+        {% if doc.status == 'draft' and (doc.created_by == user.id or can_admin) %}
+        <div class="action-row">
+            <form action="/document/{{ doc.id }}/send" method="POST">
+                <button class="act-btn green">📤 Отправить исполнителю</button>
+            </form>
+        </div>
+        {% endif %}
+
+        <!-- ── Worker: complete task ── -->
+        {% if doc.priority == 'task' and doc.assigned_to == user.id and doc.status in ('sent', 'rejected') %}
+        <div class="completion-form">
+            <h4>📝 Отметить как выполненное</h4>
+            {% if doc.status == 'rejected' %}
+            <p style="color:#c0392b;font-weight:600;margin-bottom:12px;">⚠ Документ был отклонён. Исправьте и отправьте заново.</p>
+            {% endif %}
+            <form action="/document/{{ doc.id }}/complete" method="POST" enctype="multipart/form-data">
+                <textarea name="completion_note" placeholder="Опишите, что было сделано…" required rows="4"></textarea>
+                <label class="file-upload-label">
+                    📎 Прикрепить файл ответа (.docx, .pdf…)
+                    <input type="file" name="response_file" id="respFile"
+                           accept=".doc,.docx,.pdf,.xls,.xlsx,.ppt,.pptx,.txt,.png,.jpg,.jpeg">
+                </label>
+                <div class="file-chosen hidden" id="respChosen"></div>
+                <div style="margin-top:8px;">
+                    <button type="submit" class="act-btn green" style="padding:12px 28px;">✅ Готово</button>
+                </div>
+            </form>
+        </div>
+        {% endif %}
+
+        <!-- ── Worker: acknowledge informational doc ── -->
+        {% if doc.priority == 'informational' and doc.assigned_to == user.id and doc.status == 'sent' %}
+        <div class="action-row">
+            <form action="/document/{{ doc.id }}/acknowledge" method="POST">
+                <button class="act-btn green">✅ Прочитано</button>
+            </form>
+        </div>
+        {% endif %}
+
+        <!-- ── Manager: approve / reject / AI audit ── -->
+        {% if can_admin and doc.status == 'completed' %}
+        <div style="margin-top:16px;">
+            <p style="font-weight:700;margin-bottom:10px;">Менеджер / Администратор:</p>
+            <div class="action-row">
+                <form action="/document/{{ doc.id }}/approve" method="POST">
+                    <button class="act-btn green">✅ Утвердить → Архив</button>
+                </form>
+                <button class="act-btn blue" onclick="aiReview({{ doc.id }})">🔍 ИИ аудит (проверить цифры)</button>
+            </div>
+            <form action="/document/{{ doc.id }}/reject" method="POST" style="margin-top:12px;">
+                <div class="reject-inline">
+                    <input type="text" name="reject_note" placeholder="Причина отклонения (обязательно)…" required>
+                    <button class="act-btn red">❌ Отклонить → на переделку</button>
+                </div>
+            </form>
+        </div>
+        {% endif %}
+
+        <!-- ── Manager: can also AI audit sent/draft docs ── -->
+        {% if can_admin and doc.status not in ('completed', 'archived') %}
+        <div class="action-row" style="margin-top:10px;">
+            <button class="act-btn blue" onclick="aiReview({{ doc.id }})">🔍 ИИ аудит</button>
+        </div>
+        {% endif %}
+
+        <!-- ── Download buttons ── -->
+        <div class="action-row" style="margin-top:16px;">
+            {% if doc.file_path %}
+            <a href="/document/{{ doc.id }}/download" class="act-btn ghost">📥 Скачать документ</a>
+            {% endif %}
+            {% if doc.response_file %}
+            <a href="/document/{{ doc.id }}/download-response" class="act-btn ghost">📥 Скачать ответ</a>
+            {% endif %}
+        </div>
+
+        <!-- AI review result (loaded via JS) -->
+        <div id="arResult" class="hidden" style="margin-top:16px;"></div>
+        <div id="arLoader" class="ai-loader hidden">
+            <div class="spinner"></div>
+            <span>ИИ проверяет документ…</span>
+        </div>
+    </div>
+</main>
+
+<div class="toast" id="toast">OK</div>
+
+<script>
+/* ─── Profile ─── */
+const pI=document.getElementById('profileIcon'),pD=document.getElementById('profileDropdown');
+if(pI){pI.onclick=e=>{e.stopPropagation();pD.classList.toggle('show')};window.onclick=e=>{if(!pD.contains(e.target)&&!pI.contains(e.target))pD.classList.remove('show')}}
+
+/* ─── Toast ─── */
+function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3000)}
+
+/* ─── Response file feedback ─── */
+const rf=document.getElementById('respFile');
+if(rf){rf.addEventListener('change',function(){
+    const c=document.getElementById('respChosen');
+    if(this.files.length){c.textContent='📎 '+this.files[0].name;c.classList.remove('hidden')}
+    else{c.classList.add('hidden')}
+})}
+
+/* ─── AI Review ─── */
+async function aiReview(id){
+    const loader=document.getElementById('arLoader');
+    const result=document.getElementById('arResult');
+    loader.classList.remove('hidden');
+    result.classList.add('hidden');
+    showToast('ИИ проверяет документ…');
+    try{
+        const res=await fetch('/api/ai/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({doc_id:id})});
+        const data=await res.json();
+        loader.classList.add('hidden');
+        if(data.success){
+            let cls=data.score>=50?'ok':'warn';
+            let html='<div class="ai-review-box '+cls+'">';
+            html+='<strong>ИИ оценка: '+data.score+'%</strong>';
+            if(data.flagged){html+='<div class="flag-warning" style="margin:10px 0">⚠ Подозрительный документ! Обнаружены ложные данные. Требуется переделка!</div>'}
+            html+='<br>Статус: <strong>'+data.new_status+'</strong>';
+            html+='<pre>'+data.review.replace(/</g,'&lt;')+'</pre></div>';
+            result.innerHTML=html;
+            result.classList.remove('hidden');
+            showToast('ИИ аудит: '+data.score+'%');
+            if(data.flagged){
+                setTimeout(()=>{if(confirm('ИИ обнаружил подозрительные данные ('+data.score+'%). Документ отклонён. Перезагрузить страницу?')){location.reload()}},500);
+            }
+        }else{showToast('Ошибка: '+data.error)}
+    }catch(e){loader.classList.add('hidden');showToast('Ошибка: '+e.message)}
+}
+
+/* Auto-hide flash */
+document.querySelectorAll('[onclick="this.remove()"]').forEach(el=>{setTimeout(()=>{el.style.opacity='0';setTimeout(()=>el.remove(),400)},4000)});
+
+/* Auto-inject CSRF token into all POST forms */
+document.querySelectorAll('form[method="POST"],form[method="post"]').forEach(f=>{
+    if(!f.querySelector('input[name="_csrf_token"]')){
+        const inp=document.createElement('input');
+        inp.type='hidden';inp.name='_csrf_token';inp.value='{{ csrf_token() }}';
+        f.prepend(inp);
+    }
+});

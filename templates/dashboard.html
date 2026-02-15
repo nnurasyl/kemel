@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kemel — Рабочее пространство</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        /* dashboard-specific overrides */
+        .dash-empty{max-width:780px;margin:0 auto;padding:0 20px;}
+        .flash-bar{position:fixed;top:90px;left:50%;transform:translateX(-50%);z-index:1600;display:flex;flex-direction:column;gap:8px;align-items:center;}
+        .flash-bar .flash-item{padding:10px 24px;border-radius:999px;font-weight:600;font-size:.92rem;box-shadow:0 8px 24px rgba(0,0,0,.15);animation:fadeSlide .4s ease}
+        .flash-bar .flash-success{background:#d4edda;color:#155724}
+        .flash-bar .flash-error{background:#f8d7da;color:#721c24}
+        .flash-bar .flash-welcome{background:var(--accent);color:#fff}
+        @keyframes fadeSlide{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:translateY(0)}}
+        .create-company-form{display:flex;flex-direction:column;gap:14px;margin:20px 0}
+        .create-company-form .row{display:flex;gap:12px}
+        .create-company-form input{flex:1;padding:12px 14px;border-radius:14px;border:1px solid rgba(15,23,42,.12);font-size:.95rem}
+        .company-grid{display:flex;flex-direction:column;gap:12px;margin-top:20px}
+        .cg-card{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-radius:18px;border:1px solid rgba(15,23,42,.08);background:rgba(255,255,255,.7)}
+        .cg-card h4{margin:0}.cg-card small{color:var(--text-muted)}
+        .cg-action{padding:8px 18px;border-radius:999px;font-weight:600;font-size:.85rem;border:none;cursor:pointer;background:var(--accent);color:#fff}
+        .cg-action:hover{background:var(--accent-strong)}
+        .cg-action.pending{background:rgba(255,138,76,.18);color:#d46225;cursor:default}
+        .cg-action.active-co{background:rgba(13,160,114,.15);color:var(--accent-strong)}
+        .inbox-empty{padding:20px;color:var(--text-muted);font-style:italic}
+        .doc-mini{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:16px;border:1px solid rgba(15,23,42,.06);background:rgba(255,255,255,.55);margin-bottom:8px}
+        .doc-mini .dm-type{font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);min-width:60px}
+        .doc-mini .dm-title{font-weight:600;margin:0}
+        .doc-mini .dm-sub{color:var(--text-muted);font-size:.85rem}
+        .dm-badge{padding:4px 12px;border-radius:999px;font-size:.78rem;font-weight:600;white-space:nowrap}
+        .dm-badge.draft{background:rgba(15,23,42,.08);color:var(--text-primary)}
+        .dm-badge.pending_review{background:rgba(255,138,76,.15);color:#d46225}
+        .dm-badge.ai_reviewed{background:rgba(111,123,247,.12);color:#4a52b8}
+        .dm-badge.approved{background:rgba(13,160,114,.16);color:var(--accent-strong)}
+        .dm-badge.rejected{background:rgba(220,50,50,.12);color:#c0392b}
+        .dm-badge.signed{background:rgba(27,127,209,.15);color:var(--pinned)}
+        .req-card{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-radius:16px;border:1px solid rgba(15,23,42,.06);background:rgba(255,255,255,.6);margin-bottom:10px;flex-wrap:wrap;gap:10px}
+        .req-actions{display:flex;gap:8px;align-items:center}
+        .req-actions select{padding:6px 10px;border-radius:10px;border:1px solid rgba(15,23,42,.12)}
+        .req-approve{background:var(--accent);color:#fff;padding:6px 16px;border-radius:999px;border:none;font-weight:600;cursor:pointer}
+        .req-reject{background:rgba(220,50,50,.1);color:#c0392b;padding:6px 16px;border-radius:999px;border:none;font-weight:600;cursor:pointer}
+        .member-row{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-radius:12px;border:1px solid rgba(15,23,42,.05);margin-bottom:6px}
+        .member-row small{color:var(--text-muted)}
+        .contract-mini{display:block;text-decoration:none;color:inherit;padding:12px 14px;border-radius:14px;border:1px solid rgba(15,23,42,.06);margin-bottom:8px;background:rgba(255,255,255,.5)}
+        .contract-mini:hover{border-color:var(--accent)}
+        .contract-mini strong{display:block}
+        .contract-mini small{color:var(--text-muted)}
+
+        /* Security panel */
+        .security-panel{border:1px solid rgba(13,160,114,.15);background:rgba(255,255,255,.82)}
+        .sec-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+        .sec-stat{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(15,23,42,.03)}
+        .sec-stat strong{display:block;font-size:.95rem;line-height:1.2}
+        .sec-stat small{color:var(--text-muted);font-size:.78rem}
+        .sec-icon{font-size:1.3rem;min-width:28px;text-align:center}
+        .sec-ok{opacity:.85}.sec-warn{opacity:1}
+        .sec-log-details{margin-top:8px}
+        .sec-log-details summary{cursor:pointer;font-weight:600;font-size:.88rem;color:var(--accent);padding:6px 0}
+        .sec-log{list-style:none;padding:0;margin:0;max-height:200px;overflow-y:auto}
+        .sec-log-item{display:flex;gap:10px;align-items:center;padding:6px 8px;border-radius:8px;font-size:.82rem;border-bottom:1px solid rgba(15,23,42,.04)}
+        .sec-log-warn{background:rgba(220,50,50,.04)}
+        .sec-log-time{color:var(--text-muted);min-width:72px;font-variant-numeric:tabular-nums}
+        .sec-log-type{font-weight:600;flex:1}
+        .sec-log-ip{color:var(--text-muted);font-family:monospace;font-size:.78rem}
+    </style>
+</head>
+<body class="dashboard-page">
+
+<!-- ─── NAVBAR ─── -->
+<nav class="navbar">
+    <div class="nav-cluster">
+        <div class="logo">
+            <img src="{{ url_for('static', filename='img/equzhat_logo.png') }}" alt="Kemel" class="logo-image-small" width="32" height="32">
+            <span>Kemel</span>
+        </div>
+        <div class="nav-actions">
+            {% if company %}
+            <a href="/documents" class="nav-pill" style="text-decoration:none">📄 Документы</a>
+            {% endif %}
+            <button class="nav-pill" id="companyToggle">🏢 Компания</button>
+            {% if can_admin %}
+            <button class="nav-pill" id="adminToggle">⚙️ Управление</button>
+            {% endif %}
+        </div>
+    </div>
+    <div class="profile-area">
+        <div class="profile-icon" id="profileIcon">
+            <img src="{{ url_for('static', filename=user_avatar) }}" alt="A" width="44" height="44">
+        </div>
+        <div class="profile-dropdown" id="profileDropdown">
+            <div class="profile-chip">
+                <img src="{{ url_for('static', filename=user_avatar) }}" alt="" width="48" height="48">
+                <div><strong>{{ username }}</strong><br><small>{{ user_email }}</small></div>
+            </div>
+            {% if user.reputation < 100 %}
+            <p style="margin:8px 0;font-size:.85rem;color:var(--text-muted);">Репутация: {{ user.reputation|round(1) }}%</p>
+            {% endif %}
+            <form action="/upload_avatar" method="POST" enctype="multipart/form-data">
+                <input type="file" name="avatar" id="avatarUpload" accept="image/*" onchange="this.form.submit()" hidden>
+                <label for="avatarUpload" class="change-avatar-button" style="display:block;text-align:center;">Сменить фото</label>
+            </form>
+            <form action="/logout" method="POST" style="margin-top:8px">
+                <button type="submit" class="logout-button" style="width:100%">Выйти</button>
+            </form>
+        </div>
+    </div>
+</nav>
+
+<!-- ─── FLASH MESSAGES ─── -->
+<div class="flash-bar">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        {% for cat, msg in messages %}
+        <div class="flash-item flash-{{ cat }}" onclick="this.remove()">{{ msg }}</div>
+        {% endfor %}
+    {% endif %}
+    {% endwith %}
+</div>
+
+{% if not company %}
+<!-- ════════════ NO COMPANY ════════════ -->
+<main class="dash-empty">
+    <div class="glass-panel" style="margin-top:20px;">
+        <p class="eyebrow">Начало работы</p>
+        <h1 style="text-align:left;color:var(--text-primary)">Добро пожаловать в Kemel</h1>
+        <p style="color:var(--text-muted);margin-bottom:24px;">Создайте компанию или присоединитесь к существующей, чтобы начать работу с документами и ИИ-аудитом.</p>
+
+        <h3 style="margin-bottom:12px;">Создать компанию</h3>
+        <form action="/company/create" method="POST" class="create-company-form">
+            <div class="row">
+                <input type="text" name="name" placeholder="Название компании" required>
+                <input type="text" name="industry" placeholder="Отрасль (необязательно)">
+            </div>
+            <button type="submit" class="primary-btn" style="align-self:flex-start;width:auto;padding:12px 28px;">Создать</button>
+        </form>
+
+        {% if all_companies %}
+        <h3 style="margin-top:32px;margin-bottom:12px;">Доступные компании</h3>
+        <div class="company-grid">
+            {% for c in all_companies %}
+            {% set m = user_memberships.get(c.id) %}
+            <div class="cg-card">
+                <div>
+                    <h4>{{ c.name }}</h4>
+                    <small>{{ c.industry or 'Компания' }} · {{ c.memberships|selectattr('status','eq','approved')|list|length }} чел.</small>
+                </div>
+                {% if m and m.status == 'approved' %}
+                <form action="/company/switch/{{ c.id }}" method="POST">
+                    <button class="cg-action active-co">Переключиться</button>
+                </form>
+                {% elif m and m.status == 'pending' %}
+                <span class="cg-action pending">Ожидание</span>
+                {% else %}
+                <form action="/company/{{ c.id }}/join" method="POST">
+                    <button class="cg-action">Вступить</button>
+                </form>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</main>
+
+{% else %}
+<!-- ════════════ DASHBOARD ════════════ -->
+<main class="dashboard-grid">
+    <section class="focus-panel">
+
+        <!-- Welcome -->
+        <div class="glass-panel welcome-card">
+            <div>
+                <p class="eyebrow">{{ company.name }} · {{ role }}</p>
+                <h1 style="text-align:left;color:var(--text-primary);font-size:clamp(1.4rem,3vw,2rem)">Привет, {{ username }}</h1>
+                <p class="meta">Рабочее пространство Kemel</p>
+            </div>
+            <div class="status-chips">
+                <span class="chip chip-health">📥 {{ inbox_docs|length }} входящих</span>
+                <span class="chip chip-activity">📄 {{ my_docs|length }} моих</span>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="glass-panel quick-actions">
+            <h2>Быстрые действия</h2>
+            <div class="quick-buttons">
+                <a href="/documents" class="quick-btn" style="text-decoration:none;text-align:center;">📄 Создать документ</a>
+                <button class="quick-btn" onclick="togglePanel('companyPanel',true)">🏢 Компании</button>
+                {% if can_admin %}
+                <button class="quick-btn" onclick="togglePanel('adminPanel',true)">⚙️ Управление</button>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Inbox -->
+        <div class="glass-panel">
+            <div class="stack-header">
+                <div><p class="eyebrow">Входящие</p><h3>Документы для вас</h3></div>
+                <span class="stack-count">{{ inbox_docs|length }}</span>
+            </div>
+            {% if inbox_docs %}
+            {% for doc in inbox_docs %}
+            <a href="/document/{{ doc.id }}" class="doc-mini" style="text-decoration:none;color:inherit;cursor:pointer;">
+                <span class="dm-type">{{ doc.doc_type }}</span>
+                <div style="flex:1">
+                    <p class="dm-title">{{ doc.title }}</p>
+                    <span class="dm-sub">от {{ doc.creator.username }} · {{ doc.created_at.strftime('%d.%m %H:%M') }}</span>
+                    {% if doc.deadline %}
+                    <span style="font-size:.78rem;color:#d46225;font-weight:600;">⏰ {{ doc.deadline.strftime('%d.%m.%Y %H:%M') }}{% if doc.deadline < now %} ⚠️{% endif %}</span>
+                    {% endif %}
+                </div>
+                <span class="dm-badge {{ doc.status }}">{{ status_labels.get(doc.status, doc.status) }}</span>
+            </a>
+            {% endfor %}
+            {% else %}
+            <p class="inbox-empty">Нет входящих документов</p>
+            {% endif %}
+        </div>
+
+        <!-- Activity -->
+        <div class="glass-panel activity-stream">
+            <h2>Последние действия</h2>
+            <ul>
+                {% for log in activity %}
+                <li>
+                    <span>{{ log.created_at.strftime('%H:%M') }}</span>
+                    <div>
+                        <p>{{ log.action }}: {{ log.details }}</p>
+                        <small>{{ log.user.username }}</small>
+                    </div>
+                </li>
+                {% endfor %}
+                {% if not activity %}
+                <li><div><p style="color:var(--text-muted)">Нет записей</p></div></li>
+                {% endif %}
+            </ul>
+        </div>
+    </section>
+
+    <aside class="right-rail">
+        <!-- Company Info -->
+        <div class="glass-panel">
+            <p class="eyebrow">Активная компания</p>
+            <h3>{{ company.name }}</h3>
+            <p style="color:var(--text-muted)">{{ company.industry or 'Компания' }}</p>
+            <p class="meta">Роль: {{ role }} · {{ company_members|length }} участников</p>
+        </div>
+
+        <!-- My Docs -->
+        <div class="glass-panel">
+            <div class="stack-header">
+                <div><p class="eyebrow">Мои документы</p><h3>Созданные мной</h3></div>
+                <span class="stack-count">{{ my_docs|length }}</span>
+            </div>
+            {% for doc in my_docs[:6] %}
+            <a href="/document/{{ doc.id }}" class="doc-mini" style="text-decoration:none;color:inherit;cursor:pointer;">
+                <span class="dm-type">{{ doc.doc_type[:6] }}</span>
+                <div style="flex:1">
+                    <p class="dm-title">{{ doc.title }}</p>
+                    <span class="dm-sub">{{ doc.created_at.strftime('%d.%m.%Y') }}{% if doc.assignee %} → {{ doc.assignee.username }}{% endif %}</span>
+                </div>
+                <span class="dm-badge {{ doc.status }}">{{ status_labels.get(doc.status, doc.status) }}</span>
+            </a>
+            {% endfor %}
+            {% if not my_docs %}
+            <p class="inbox-empty">Нет документов</p>
+            {% endif %}
+            <a href="/documents" style="display:block;text-align:center;margin-top:12px;color:var(--accent);font-weight:600;text-decoration:none;">Все документы →</a>
+        </div>
+
+        <!-- Contracts -->
+        <div class="glass-panel">
+            <div class="stack-header">
+                <div><p class="eyebrow">Контракты</p><h3>Договоры</h3></div>
+                <span class="stack-count">{{ contracts|length }}</span>
+            </div>
+            {% for c in contracts[:5] %}
+            <a href="/contract/{{ c.qr_token }}" class="contract-mini">
+                <strong>{{ c.title }}</strong>
+                <small>{{ c.status }} · {{ c.created_at.strftime('%d.%m.%Y') }}</small>
+            </a>
+            {% endfor %}
+            {% if not contracts %}
+            <p class="inbox-empty">Нет контрактов</p>
+            {% endif %}
+        </div>
+
+        <!-- 🔒 Security Panel -->
+        <div class="glass-panel security-panel">
+            <div class="stack-header">
+                <div><p class="eyebrow">🔒 Кибербезопасность</p><h3>Защита аккаунта</h3></div>
+            </div>
+            <div class="sec-grid">
+                <div class="sec-stat">
+                    <span class="sec-icon {% if failed_logins_24h == 0 %}sec-ok{% else %}sec-warn{% endif %}">
+                        {% if failed_logins_24h == 0 %}✅{% else %}⚠️{% endif %}
+                    </span>
+                    <div>
+                        <strong>{{ failed_logins_24h }}</strong>
+                        <small>неудачных входов (24ч)</small>
+                    </div>
+                </div>
+                <div class="sec-stat">
+                    <span class="sec-icon sec-ok">🕐</span>
+                    <div>
+                        <strong>{% if last_login %}{{ last_login.created_at.strftime('%d.%m %H:%M') }}{% else %}—{% endif %}</strong>
+                        <small>последний вход</small>
+                    </div>
+                </div>
+                <div class="sec-stat">
+                    <span class="sec-icon sec-ok">🛡️</span>
+                    <div>
+                        <strong>Активна</strong>
+                        <small>защита от брутфорса</small>
+                    </div>
+                </div>
+                <div class="sec-stat">
+                    <span class="sec-icon sec-ok">🔐</span>
+                    <div>
+                        <strong>SHA-256</strong>
+                        <small>хеширование паролей</small>
+                    </div>
+                </div>
+            </div>
+            {% if sec_events %}
+            <details class="sec-log-details">
+                <summary>Журнал безопасности</summary>
+                <ul class="sec-log">
+                    {% for ev in sec_events %}
+                    <li class="sec-log-item {% if 'fail' in ev.event_type or 'block' in ev.event_type %}sec-log-warn{% endif %}">
+                        <span class="sec-log-time">{{ ev.created_at.strftime('%d.%m %H:%M') }}</span>
+                        <span class="sec-log-type">
+                            {% if ev.event_type == 'login_ok' %}🟢 Вход
+                            {% elif ev.event_type == 'login_fail' %}🔴 Неудачный вход
+                            {% elif ev.event_type == 'brute_block' %}🚫 Блокировка IP
+                            {% elif ev.event_type == 'csrf_fail' %}⛔ CSRF атака
+                            {% elif ev.event_type == 'logout' %}🔵 Выход
+                            {% elif ev.event_type == 'register' %}🆕 Регистрация
+                            {% else %}{{ ev.event_type }}{% endif %}
+                        </span>
+                        {% if ev.ip_address %}<span class="sec-log-ip">{{ ev.ip_address }}</span>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+            </details>
+            {% endif %}
+        </div>
+    </aside>
+</main>
+{% endif %}
+
+<!-- ════════════ COMPANY PANEL ════════════ -->
+<section class="panel-overlay" id="companyPanel">
+    <div class="panel-card">
+        <div class="panel-header">
+            <h2>Компании</h2>
+            <button class="panel-close" data-close="companyPanel">×</button>
+        </div>
+        <div class="panel-body">
+            <form action="/company/create" method="POST" style="margin-bottom:24px;">
+                <label style="font-weight:600;">Создать новую</label>
+                <div class="create-row" style="margin-top:8px;">
+                    <input type="text" name="name" placeholder="Название" required>
+                    <input type="text" name="industry" placeholder="Отрасль">
+                    <button type="submit">Создать</button>
+                </div>
+            </form>
+            <label style="font-weight:600;">Все компании</label>
+            <div class="company-list" style="margin-top:12px;">
+                {% for c in all_companies %}
+                {% set m = user_memberships.get(c.id) %}
+                <article class="company-card">
+                    <div>
+                        <h3>{{ c.name }}</h3>
+                        <p>{{ c.industry or 'Компания' }}</p>
+                    </div>
+                    <div class="company-meta">
+                        <span>{{ c.memberships|selectattr('status','eq','approved')|list|length }} чел.</span>
+                        {% if m and m.status == 'approved' %}
+                        <form action="/company/switch/{{ c.id }}" method="POST">
+                            <button class="company-cta">{% if session.get('active_company_id') == c.id %}✓ Активна{% else %}Выбрать{% endif %}</button>
+                        </form>
+                        {% elif m and m.status == 'pending' %}
+                        <span class="company-cta" style="opacity:.6;cursor:default;">Ожидание</span>
+                        {% else %}
+                        <form action="/company/{{ c.id }}/join" method="POST">
+                            <button class="company-cta">Вступить</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </article>
+                {% endfor %}
+                {% if not all_companies %}
+                <p style="color:var(--text-muted)">Компаний пока нет. Создайте первую!</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ════════════ ADMIN PANEL ════════════ -->
+{% if can_admin %}
+<section class="panel-overlay" id="adminPanel">
+    <div class="panel-card admin-card">
+        <div class="panel-header">
+            <h2>Управление — {{ company.name }}</h2>
+            <button class="panel-close" data-close="adminPanel">×</button>
+        </div>
+        <div class="panel-body">
+            <h3>Заявки на вступление</h3>
+            {% for req in pending_requests %}
+            <div class="req-card">
+                <div><strong>{{ req.user.username }}</strong><br><small>{{ req.user.email }}</small></div>
+                <div class="req-actions">
+                    <form action="/company/{{ company.id }}/approve/{{ req.id }}" method="POST" style="display:flex;gap:6px;align-items:center;">
+                        <select name="role">
+                            <option value="worker" selected>Worker</option>
+                            <option value="manager">Manager</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                        <button class="req-approve">Принять</button>
+                    </form>
+                    <form action="/company/{{ company.id }}/reject/{{ req.id }}" method="POST">
+                        <button class="req-reject">Отклонить</button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+            {% if not pending_requests %}
+            <p style="color:var(--text-muted);margin-bottom:20px;">Нет заявок</p>
+            {% endif %}
+
+            <h3 style="margin-top:24px;">Участники</h3>
+            {% for m in company_members %}
+            <div class="member-row">
+                <div><strong>{{ m.user.username }}</strong><br><small>{{ m.user.email }}</small></div>
+                <div style="text-align:right">
+                    <span class="dm-badge approved">{{ m.role }}</span><br>
+                    <small>Репутация: {{ m.user.reputation|round(1) }}%</small>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endif %}
+
+<div class="toast" id="toast">OK</div>
+
+<script>
+/* Profile dropdown */
+const pI=document.getElementById('profileIcon'),pD=document.getElementById('profileDropdown');
+if(pI){pI.onclick=e=>{e.stopPropagation();pD.classList.toggle('show')};window.onclick=e=>{if(!pD.contains(e.target)&&!pI.contains(e.target))pD.classList.remove('show')}}
+
+/* Flash auto-hide */
+document.querySelectorAll('.flash-item').forEach(el=>{setTimeout(()=>{el.style.opacity='0';setTimeout(()=>el.remove(),400)},4000)});
+
+/* Panels */
+function togglePanel(id,force){const p=document.getElementById(id);if(!p)return;if(typeof force==='boolean')p.classList.toggle('open',force);else p.classList.toggle('open')}
+document.getElementById('companyToggle')?.addEventListener('click',()=>togglePanel('companyPanel',true));
+document.getElementById('adminToggle')?.addEventListener('click',()=>togglePanel('adminPanel',true));
+document.querySelectorAll('.panel-close').forEach(b=>b.onclick=()=>togglePanel(b.dataset.close,false));
+document.querySelectorAll('.panel-overlay').forEach(p=>p.onclick=e=>{if(e.target===p)p.classList.remove('open')});
+
+/* Toast */
+function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500)}
+
+/* Auto-inject CSRF token into all POST forms */
+document.querySelectorAll('form[method="POST"],form[method="post"]').forEach(f=>{
+    if(!f.querySelector('input[name="_csrf_token"]')){
+        const inp=document.createElement('input');
+        inp.type='hidden';inp.name='_csrf_token';inp.value='{{ csrf_token() }}';
+        f.prepend(inp);
+    }
+});
+</script>
+</body>
+</html>

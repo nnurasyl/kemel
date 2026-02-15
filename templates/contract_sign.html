@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Контракт — Kemel</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        .contract-page{max-width:720px;margin:0 auto;padding:0 20px 60px}
+        .contract-body{white-space:pre-wrap;padding:20px;border-radius:16px;background:rgba(15,23,42,.03);border:1px solid rgba(15,23,42,.06);line-height:1.7;margin:16px 0}
+        .parties{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0}
+        .party-card{padding:16px;border-radius:16px;border:1px solid rgba(15,23,42,.08);text-align:center}
+        .party-card .check{font-size:2rem;margin-bottom:6px}
+        .party-card strong{display:block;margin-bottom:4px}
+        .qr-wrap{text-align:center;margin:24px 0}
+        .qr-wrap img{border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.1)}
+        .qr-link{display:block;margin-top:8px;word-break:break-all;color:var(--accent);font-size:.85rem}
+        .status-banner{text-align:center;padding:14px;border-radius:14px;font-weight:700;font-size:1.1rem;margin:16px 0}
+        .status-banner.completed{background:rgba(13,160,114,.12);color:var(--accent-strong)}
+        .status-banner.pending{background:rgba(255,138,76,.12);color:#d46225}
+        .sign-form{text-align:center;margin-top:20px}
+        .login-prompt{text-align:center;margin-top:20px;padding:16px;border-radius:14px;background:rgba(15,23,42,.04)}
+        .login-prompt a{color:var(--accent);font-weight:600}
+    </style>
+</head>
+<body class="auth-page">
+
+<div class="navbar">
+    <div class="logo">
+        <img src="{{ url_for('static', filename='img/equzhat_logo.png') }}" alt="Kemel" class="logo-image-small">
+        <span>Kemel</span>
+    </div>
+</div>
+
+<main class="contract-page">
+    <div class="glass-panel" style="padding:clamp(24px,4vw,40px);border-radius:28px;">
+        <p class="eyebrow">Контракт</p>
+        <h1 style="text-align:left;color:var(--text-primary);margin-bottom:8px;">{{ contract.title }}</h1>
+        <small style="color:var(--text-muted)">Создан: {{ contract.created_at.strftime('%d.%m.%Y %H:%M') }}</small>
+
+        {% if contract.status == 'completed' %}
+        <div class="status-banner completed">✅ Контракт подписан обеими сторонами</div>
+        {% else %}
+        <div class="status-banner pending">⏳ Ожидает подписание</div>
+        {% endif %}
+
+        {% if contract.content %}
+        <div class="contract-body">{{ contract.content }}</div>
+        {% endif %}
+
+        <div class="parties">
+            <div class="party-card">
+                <div class="check">{% if contract.signed_a %}✅{% else %}⬜{% endif %}</div>
+                <strong>Сторона А</strong>
+                <span>{{ contract.party_a.username }}</span>
+            </div>
+            <div class="party-card">
+                <div class="check">{% if contract.signed_b %}✅{% else %}⬜{% endif %}</div>
+                <strong>Сторона Б</strong>
+                <span>{{ contract.party_b.username if contract.party_b else 'Не назначен' }}</span>
+            </div>
+        </div>
+
+        {% if contract.signed_at %}
+        <p style="text-align:center;color:var(--text-muted);">Подписан: {{ contract.signed_at.strftime('%d.%m.%Y %H:%M') }}</p>
+        {% endif %}
+
+        {% if qr_b64 %}
+        <div class="qr-wrap">
+            <p style="font-weight:600;margin-bottom:8px;">QR-код для подписания</p>
+            <img src="data:image/png;base64,{{ qr_b64 }}" alt="QR Code" width="180" height="180">
+            <span class="qr-link">{{ request.host_url }}contract/{{ token }}</span>
+        </div>
+        {% endif %}
+
+        {% if session.get('user_id') %}
+            {% if session['user_id'] in [contract.party_a_id, contract.party_b_id] and contract.status != 'completed' %}
+                {% set already = (session['user_id'] == contract.party_a_id and contract.signed_a) or (session['user_id'] == contract.party_b_id and contract.signed_b) %}
+                {% if already %}
+                <p style="text-align:center;color:var(--accent);font-weight:600;margin-top:16px;">✅ Вы уже подписали этот контракт</p>
+                {% else %}
+                <div class="sign-form">
+                    <form action="/contract/{{ token }}/sign" method="POST">
+                        <button type="submit" class="primary-btn" style="width:auto;padding:14px 40px;">✍️ Подписать контракт</button>
+                    </form>
+                </div>
+                {% endif %}
+            {% elif contract.status == 'completed' %}
+            <p style="text-align:center;color:var(--accent-strong);font-weight:600;margin-top:16px;">Контракт полностью исполнен</p>
+            {% endif %}
+        {% else %}
+        <div class="login-prompt">
+            <p>Для подписания контракта необходимо <a href="/login">войти в систему</a>.</p>
+        </div>
+        {% endif %}
+
+        <div style="text-align:center;margin-top:24px;">
+            <a href="/dashboard" style="color:var(--accent);font-weight:600;">← Вернуться в Kemel</a>
+        </div>
+    </div>
+</main>
+
+<script>
+/* Auto-inject CSRF token into all POST forms */
+document.querySelectorAll('form[method="POST"],form[method="post"]').forEach(f=>{
+    if(!f.querySelector('input[name="_csrf_token"]')){
+        const inp=document.createElement('input');
+        inp.type='hidden';inp.name='_csrf_token';inp.value='{{ csrf_token() }}';
+        f.prepend(inp);
+    }
+});
+</script>
+</body>
+</html>
