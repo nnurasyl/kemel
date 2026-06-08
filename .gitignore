@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+.env.*
+!.env.example
+instance/*.db
+instance/*.sqlite3
+static/uploads/*
+static/img/avatars/*
+!static/img/avatars/.gitkeep
+!static/uploads/.gitkeep
+generated_document.docx
+.vercel/

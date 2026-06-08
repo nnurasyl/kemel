@@ -101,11 +101,11 @@
     </div>
     <div class="profile-area">
         <div class="profile-icon" id="profileIcon">
-            <img src="{{ url_for('static', filename=user_avatar) }}" alt="" width="44" height="44">
+            <img src="{{ user_avatar }}" alt="" width="44" height="44">
         </div>
         <div class="profile-dropdown" id="profileDropdown">
             <div class="profile-chip">
-                <img src="{{ url_for('static', filename=user_avatar) }}" alt="" width="48" height="48">
+                <img src="{{ user_avatar }}" alt="" width="48" height="48">
                 <div><strong>{{ username }}</strong><br><small>{{ user_email }}</small></div>
             </div>
             <form action="/logout" method="POST" style="margin-top:8px">

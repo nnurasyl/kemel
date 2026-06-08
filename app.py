@@ -3,6 +3,8 @@ import re
 import uuid
 import hashlib
 import secrets
+from io import BytesIO
+from pathlib import Path
 from functools import wraps
 from datetime import datetime, timedelta
 from collections import defaultdict
@@ -35,7 +37,10 @@ import requests as http_requests
 # ──────────────────────────────────────────────
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///kemel.db'
+Path(app.instance_path).mkdir(parents=True, exist_ok=True)
+default_db_path = '/tmp/kemel.db' if os.environ.get('VERCEL') else str(Path(app.instance_path).resolve() / 'kemel.db')
+app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get(
+    'DATABASE_URL', f'sqlite:///{default_db_path}')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=2)
@@ -55,6 +60,8 @@ UPLOADS_FOLDER  = 'static/uploads'
 DEFAULT_AVATAR  = 'default_avatar.png'
 OLLAMA_URL      = 'http://localhost:11434/api/generate'
 OLLAMA_MODEL    = 'llama3.1'
+GEMINI_API_KEY  = os.environ.get('GEMINI_API_KEY') or os.environ.get('GOOGLE_API_KEY', '')
+GEMINI_MODEL    = os.environ.get('GEMINI_MODEL', 'gemini-1.5-flash')
 ALLOWED_EXT     = {'pdf','doc','docx','xls','xlsx','ppt','pptx','txt','png','jpg','jpeg'}
 
 for _d in ['static/img', AVATAR_FOLDER, UPLOADS_FOLDER]:
@@ -74,6 +81,8 @@ class User(db.Model):
     email      = db.Column(db.String(120), unique=True, nullable=False)
     password   = db.Column(db.String(120), nullable=False)
     avatar     = db.Column(db.String(120), default=DEFAULT_AVATAR)
+    avatar_data = db.Column(db.LargeBinary, nullable=True)
+    avatar_mime  = db.Column(db.String(120), default='')
     reputation = db.Column(db.Float, default=100.0)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -117,10 +126,14 @@ class Document(db.Model):
     # Sender's attachment
     file_path       = db.Column(db.String(300), default='')
     file_name       = db.Column(db.String(300), default='')
+    file_data       = db.Column(db.LargeBinary, nullable=True)
+    file_mime       = db.Column(db.String(120), default='')
     # Worker's completion
     completion_note = db.Column(db.Text, default='')
     response_file   = db.Column(db.String(300), default='')
     response_name   = db.Column(db.String(300), default='')
+    response_data    = db.Column(db.LargeBinary, nullable=True)
+    response_mime    = db.Column(db.String(120), default='')
     completed_at    = db.Column(db.DateTime, nullable=True)
     # AI audit
     ai_review_note  = db.Column(db.Text, default='')
@@ -273,9 +286,11 @@ def active_membership(user):
 
 
 def av_url(user):
+    if user.avatar_data:
+        return url_for('user_avatar', uid=user.id)
     if user.avatar == DEFAULT_AVATAR:
-        return f'img/{DEFAULT_AVATAR}'
-    return f'img/avatars/{user.avatar}'
+        return url_for('static', filename=f'img/{DEFAULT_AVATAR}')
+    return url_for('static', filename=f'img/avatars/{user.avatar}')
 
 
 def make_qr_b64(data):
@@ -292,25 +307,24 @@ def make_qr_b64(data):
 
 
 def save_upload(field, subfolder='uploads'):
-    """Save an uploaded file. Returns (unique_name, original_name) or (None, None)."""
+    """Read an uploaded file into memory. Returns (unique_name, original_name, data, mime)."""
     f = request.files.get(field)
     if not f or f.filename == '':
-        return None, None
+        return None, None, None, None
     if not allowed_file(f.filename):
-        return None, None
+        return None, None, None, None
     original = f.filename
     ext = original.rsplit('.', 1)[1].lower()
     uname = f'{uuid.uuid4().hex}.{ext}'
-    folder = os.path.join(app.root_path, 'static', subfolder)
-    os.makedirs(folder, exist_ok=True)
-    f.save(os.path.join(folder, uname))
-    return uname, original
+    data = f.read()
+    mime = f.mimetype or 'application/octet-stream'
+    return uname, original, data, mime
 
 
 def make_docx(title, text):
-    """Generate .docx from text, return (unique_name, display_name) or (None, None)."""
+    """Generate .docx from text, return in-memory file data."""
     if not DOCX_AVAILABLE or not text:
-        return None, None
+        return None, None, None, None
     try:
         dx = DocxDocument()
         p = dx.add_paragraph()
@@ -330,11 +344,44 @@ def make_docx(title, text):
         r2.bold = True
         r2.font.size = Pt(12)
         fname = f'{uuid.uuid4().hex}.docx'
-        dx.save(os.path.join(app.root_path, UPLOADS_FOLDER, fname))
-        return fname, f'{title}.docx'
+        buf = BytesIO()
+        dx.save(buf)
+        return fname, f'{title}.docx', buf.getvalue(), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     except Exception as e:
         print(f'[DOCX] {e}')
-        return None, None
+        return None, None, None, None
+
+
+def generate_ai_text(prompt):
+    """Generate text from Gemini when configured, otherwise fall back to Ollama."""
+    if GEMINI_API_KEY:
+        gemini_url = (
+            'https://generativelanguage.googleapis.com/v1beta/models/'
+            f'{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}'
+        )
+        res = http_requests.post(gemini_url, json={
+            'contents': [{'parts': [{'text': prompt}]}]
+        }, timeout=180)
+        res.raise_for_status()
+        data = res.json()
+        candidates = data.get('candidates', [])
+        if candidates:
+            content = candidates[0].get('content', {})
+            parts = content.get('parts', [])
+            text = ''.join(part.get('text', '') for part in parts).strip()
+            if text:
+                return text
+        raise RuntimeError('Gemini не вернул текстовый ответ.')
+
+    res = http_requests.post(OLLAMA_URL, json={
+        'model': OLLAMA_MODEL, 'prompt': prompt, 'stream': False
+    }, timeout=180)
+    res.raise_for_status()
+    result = res.json()
+    text = result.get('response', '').strip()
+    if not text:
+        raise RuntimeError('Ollama не вернула текстовый ответ.')
+    return text
 
 
 STATUS_LABELS = {
@@ -714,12 +761,16 @@ def document_create():
     if saved:
         doc.file_path = saved
         doc.file_name = orig
+        doc.file_data = None
+        doc.file_mime = ''
     elif content:
         # If AI text was given but no file — auto‑generate .docx
-        saved, orig = make_docx(title, content)
+        saved, orig, file_data, file_mime = make_docx(title, content)
         if saved:
             doc.file_path = saved
             doc.file_name = orig
+            doc.file_data = file_data
+            doc.file_mime = file_mime
 
     db.session.add(doc)
     db.session.commit()
@@ -759,10 +810,12 @@ def document_complete(did):
     doc.completion_note = request.form.get('completion_note', '').strip()
     doc.status = 'completed'
     doc.completed_at = datetime.utcnow()
-    saved, orig = save_upload('response_file', 'uploads')
+    saved, orig, file_data, file_mime = save_upload('response_file', 'uploads')
     if saved:
         doc.response_file = saved
         doc.response_name = orig
+        doc.response_data = file_data
+        doc.response_mime = file_mime
     db.session.commit()
     log_act(user.id, 'Выполнил задание', doc.title, doc.company_id)
     flash(f'Документ «{doc.title}» отмечен как выполненный.', 'success')
@@ -832,12 +885,16 @@ def document_acknowledge(did):
 @login_required
 def document_download(did):
     doc = db.session.get(Document, did) or abort(404)
-    if not doc.file_path:
+    if not doc.file_path and not doc.file_data:
         flash('Файл не прикреплён.', 'error')
         return redirect(url_for('document_detail', did=did))
+    if doc.file_data:
+        return send_file(BytesIO(doc.file_data), as_attachment=True,
+                         download_name=doc.file_name or f'{doc.title}.docx',
+                         mimetype=doc.file_mime or 'application/octet-stream')
     fpath = os.path.join(app.root_path, UPLOADS_FOLDER, doc.file_path)
     if not os.path.exists(fpath):
-        flash('Файл не найден на диске.', 'error')
+        flash('Файл не найден.', 'error')
         return redirect(url_for('document_detail', did=did))
     return send_file(fpath, as_attachment=True,
                      download_name=doc.file_name or f'{doc.title}.docx')
@@ -847,12 +904,16 @@ def document_download(did):
 @login_required
 def document_download_response(did):
     doc = db.session.get(Document, did) or abort(404)
-    if not doc.response_file:
+    if not doc.response_file and not doc.response_data:
         flash('Файл ответа не прикреплён.', 'error')
         return redirect(url_for('document_detail', did=did))
+    if doc.response_data:
+        return send_file(BytesIO(doc.response_data), as_attachment=True,
+                         download_name=doc.response_name or 'response',
+                         mimetype=doc.response_mime or 'application/octet-stream')
     fpath = os.path.join(app.root_path, UPLOADS_FOLDER, doc.response_file)
     if not os.path.exists(fpath):
-        flash('Файл не найден на диске.', 'error')
+        flash('Файл не найден.', 'error')
         return redirect(url_for('document_detail', did=did))
     return send_file(fpath, as_attachment=True,
                      download_name=doc.response_name or 'response')
@@ -878,15 +939,7 @@ def ai_generate():
         f'Только текст документа, без комментариев.'
     )
     try:
-        res = http_requests.post(OLLAMA_URL, json={
-            'model': OLLAMA_MODEL, 'prompt': prompt, 'stream': False
-        }, timeout=180)
-        result = res.json()
-        if 'response' in result:
-            return jsonify(success=True, text=result['response'].strip())
-        return jsonify(success=False, error='Модель не вернула ответ.')
-    except http_requests.ConnectionError:
-        return jsonify(success=False, error='Ollama не запущен. Запустите: ollama serve')
+        return jsonify(success=True, text=generate_ai_text(prompt))
     except Exception as e:
         return jsonify(success=False, error=str(e))
 
@@ -921,38 +974,30 @@ def ai_review():
         f'Формат ответа:\nОЦЕНКА: X\nЗАМЕЧАНИЯ: ...'
     )
     try:
-        res = http_requests.post(OLLAMA_URL, json={
-            'model': OLLAMA_MODEL, 'prompt': prompt, 'stream': False
-        }, timeout=180)
-        result = res.json()
-        if 'response' in result:
-            text = result['response'].strip()
-            score = 0
-            for line in text.split('\n'):
-                if 'ОЦЕНКА' in line.upper():
-                    try:
-                        score = float(''.join(
-                            c for c in line.split(':')[-1] if c.isdigit() or c == '.'))
-                    except ValueError:
-                        pass
-            doc.ai_review_note = text
-            doc.ai_score = score
-            if 0 < score < 50:
-                doc.ai_flagged = True
-                doc.status = 'rejected'
-                doc.completion_note = ''
-                doc.completed_at = None
-                creator = db.session.get(User, doc.created_by)
-                if creator:
-                    creator.reputation = max(0, creator.reputation - 2)
-            db.session.commit()
-            log_act(session['user_id'], 'ИИ проверил документ',
-                    f'{doc.title}: {score}%', doc.company_id)
-            return jsonify(success=True, review=text, score=score,
-                           new_status=doc.status, flagged=doc.ai_flagged)
-        return jsonify(success=False, error='Модель не ответила.')
-    except http_requests.ConnectionError:
-        return jsonify(success=False, error='Ollama не запущен.')
+        text = generate_ai_text(prompt)
+        score = 0
+        for line in text.split('\n'):
+            if 'ОЦЕНКА' in line.upper():
+                try:
+                    score = float(''.join(
+                        c for c in line.split(':')[-1] if c.isdigit() or c == '.'))
+                except ValueError:
+                    pass
+        doc.ai_review_note = text
+        doc.ai_score = score
+        if 0 < score < 50:
+            doc.ai_flagged = True
+            doc.status = 'rejected'
+            doc.completion_note = ''
+            doc.completed_at = None
+            creator = db.session.get(User, doc.created_by)
+            if creator:
+                creator.reputation = max(0, creator.reputation - 2)
+        db.session.commit()
+        log_act(session['user_id'], 'ИИ проверил документ',
+                f'{doc.title}: {score}%', doc.company_id)
+        return jsonify(success=True, review=text, score=score,
+                       new_status=doc.status, flagged=doc.ai_flagged)
     except Exception as e:
         return jsonify(success=False, error=str(e))
 
@@ -1020,12 +1065,21 @@ def upload_avatar():
     f = request.files['avatar']
     user = cur_user()
     fname = secure_filename(f"{user.email.split('@')[0]}_{f.filename}")
-    f.save(os.path.join(app.root_path, AVATAR_FOLDER, fname))
+    user.avatar_data = f.read()
+    user.avatar_mime = f.mimetype or 'image/png'
     user.avatar = fname
     session['avatar'] = fname
     db.session.commit()
     flash('Аватар обновлён.', 'success')
     return redirect(url_for('dashboard'))
+
+
+@app.route('/avatar/<int:uid>')
+def user_avatar(uid):
+    user = db.session.get(User, uid) or abort(404)
+    if not user.avatar_data:
+        abort(404)
+    return send_file(BytesIO(user.avatar_data), mimetype=user.avatar_mime or 'image/png')
 
 
 # ──────────────────────────────────────────────
